@@ -164,8 +164,7 @@ router.get('/sessions/:id', authenticate, authorize('merchant'), async (req, res
       return {
         ...r,
         display_status: displayStatus,
-        current_price: r.current_price || r.starting_price,
-        has_auction_history: r.auction_id != null
+        current_price: r.current_price || r.starting_price
       }
     })
 
@@ -312,7 +311,7 @@ router.get('/:id/products', authenticate, async (req, res) => {
        JOIN users u ON p.merchant_id = u.id
        JOIN auctions a ON a.product_id = p.id
          AND a.id = (SELECT MAX(a2.id) FROM auctions a2 WHERE a2.product_id = p.id)
-       WHERE p.merchant_id = ?
+       WHERE p.merchant_id = ? AND p.is_archived = 0
          AND a.session_id = ?
          AND a.status != 'cancelled'
        ORDER BY
@@ -339,7 +338,7 @@ router.get('/:id/products', authenticate, async (req, res) => {
        JOIN users u ON p.merchant_id = u.id
        LEFT JOIN auctions a ON a.product_id = p.id
          AND a.id = (SELECT MAX(a2.id) FROM auctions a2 WHERE a2.product_id = p.id)
-       WHERE p.merchant_id = ?
+       WHERE p.merchant_id = ? AND p.is_archived = 0
        ORDER BY
          CASE
            WHEN a.status = 'active' THEN 0

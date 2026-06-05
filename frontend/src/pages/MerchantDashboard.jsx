@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Typography, Tag, Modal, Form, Input, message, Space, Select, Divider, Tooltip, Tabs, Drawer, Statistic, Pagination } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined, CopyOutlined } from '@ant-design/icons'
+import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined } from '@ant-design/icons'
 import api from '../api'
 import useStore from '../store'
 import socket from '../socket'
@@ -338,7 +338,7 @@ export default function MerchantDashboard() {
   const deactivate = async (pid) => {
     Modal.confirm({
       title: '确认下架',
-      content: '下架后该商品将从直播列表移到待上架列表',
+      content: '下架后原商品将转为历史记录（只读保留），同时自动创建一份全新商品草稿供您重新编辑上架。',
       okText: '确认下架',
       cancelText: '取消',
       okType: 'danger',
@@ -354,12 +354,9 @@ export default function MerchantDashboard() {
 
   // ========== 删除商品 ==========
   const deleteProduct = (product) => {
-    const hasAuction = product.auction_id != null
     Modal.confirm({
       title: '确认删除商品？',
-      content: hasAuction
-        ? '该商品存在历史竞拍记录，删除后竞拍记录也将一并删除，此操作不可恢复。'
-        : '确认删除该商品？此操作不可恢复。',
+      content: '确认删除该商品草稿？此操作不可恢复。',
       okText: '确认删除',
       okType: 'danger',
       cancelText: '取消',
@@ -371,15 +368,6 @@ export default function MerchantDashboard() {
         } catch (err) { message.error(err.message) }
       }
     })
-  }
-
-  // ========== 复制为新商品（有历史记录的商品只读，通过复制创建新品） ==========
-  const handleDuplicate = async (product) => {
-    try {
-      await api.post(`/products/${product.id}/duplicate`)
-      message.success('已复制为新商品')
-      fetchData()
-    } catch (err) { message.error(err.message) }
   }
 
   // ========== 讲解/取消讲解 ==========
@@ -998,17 +986,10 @@ export default function MerchantDashboard() {
                     </div>
                     {/* 操作按钮 */}
                     <Space size={4}>
-                      {p.has_auction_history ? (
-                        <Tooltip title="该商品已有历史记录，不可修改。点击复制为新商品">
-                          <Button size="small" icon={<CopyOutlined />}
-                            onClick={() => handleDuplicate(p)} />
-                        </Tooltip>
-                      ) : (
-                        <Tooltip title="编辑商品，创建竞拍">
-                          <Button size="small" icon={<EditOutlined />}
-                            onClick={() => handleEditProduct(p)} />
-                        </Tooltip>
-                      )}
+                      <Tooltip title="编辑商品，创建竞拍">
+                        <Button size="small" icon={<EditOutlined />}
+                          onClick={() => handleEditProduct(p)} />
+                      </Tooltip>
                       <Tooltip title="删除商品">
                         <Button size="small" danger icon={<DeleteOutlined />}
                           onClick={() => deleteProduct(p)} />

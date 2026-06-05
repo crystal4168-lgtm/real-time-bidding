@@ -151,14 +151,15 @@ router.get('/:id', authenticate, async (req, res) => {
 })
 
 // ============================================
-// POST /api/products/:id/deactivate — 商家下架商品（同时取消竞拍）
+// POST /api/products/:id/deactivate — 商家下架商品
+// 将原商品标记为归档（只读历史），自动创建一份全新草稿副本
 // ============================================
 router.post('/:id/deactivate', authenticate, authorize('merchant'), async (req, res) => {
   try {
     const productId = Number(req.params.id)
 
     const [products] = await pool.query(
-      'SELECT merchant_id FROM products WHERE id = ?',
+      'SELECT * FROM products WHERE id = ?',
       [productId]
     )
     if (products.length === 0) {
@@ -175,13 +176,26 @@ router.post('/:id/deactivate', authenticate, authorize('merchant'), async (req, 
     )
     console.log('[deactivate] 竞拍已取消 productId:', productId)
 
-    // 商品状态改回 pending，显示在待上架列
+    // 将原商品标记为归档（只读历史，不出现在待上架列表中）
     await pool.query(
-      "UPDATE products SET status = 'pending' WHERE id = ?",
+      'UPDATE products SET is_archived = 1 WHERE id = ?',
       [productId]
     )
-    console.log('[deactivate] 商品状态已改为 pending productId:', productId)
-    res.json({ code: 200, message: '下架成功' })
+    console.log('[deactivate] 原商品已归档 productId:', productId)
+
+    // 自动创建一份全新草稿副本（复制基本商品信息）
+    const orig = products[0]
+    const [result] = await pool.query(
+      "INSERT INTO products (merchant_id, name, image, description, status) VALUES (?, ?, ?, ?, 'pending')",
+      [req.user.id, orig.name, orig.image, orig.description]
+    )
+    console.log('[deactivate] 已创建草稿副本, newId:', result.insertId)
+
+    res.json({
+      code: 200,
+      message: '下架成功，已创建草稿副本',
+      data: { new_product_id: result.insertId }
+    })
   } catch (err) {
     console.error('下架商品失败：', err)
     res.status(500).json({ code: 500, message: '服务器内部错误' })
@@ -189,7 +203,7 @@ router.post('/:id/deactivate', authenticate, authorize('merchant'), async (req, 
 })
 
 // ============================================
-// DELETE /api/products/:id — 删除商品（有竞拍记录时级联删除）
+// DELETE /api/products/:id — 删除商品（草稿或无历史的新商品可删除，已归档的不行）
 // ============================================
 router.delete('/:id', authenticate, authorize('merchant'), async (req, res) => {
   try {
@@ -197,7 +211,7 @@ router.delete('/:id', authenticate, authorize('merchant'), async (req, res) => {
 
     // 检查商品是否存在且属于当前商家
     const [products] = await pool.query(
-      'SELECT merchant_id FROM products WHERE id = ?',
+      'SELECT * FROM products WHERE id = ?',
       [productId]
     )
     if (products.length === 0) {
@@ -207,26 +221,13 @@ router.delete('/:id', authenticate, authorize('merchant'), async (req, res) => {
       return res.status(403).json({ code: 403, message: '只能删除自己的商品' })
     }
 
-    // 先删 bids
-    await pool.query(
-      'DELETE FROM bids WHERE auction_id IN (SELECT id FROM auctions WHERE product_id = ?)',
-      [productId]
-    )
-    // 再删 orders
-    await pool.query(
-      'DELETE FROM orders WHERE auction_id IN (SELECT id FROM auctions WHERE product_id = ?)',
-      [productId]
-    )
-    // 再删 auctions
-    await pool.query(
-      'DELETE FROM auctions WHERE product_id = ?',
-      [productId]
-    )
-    // 最后删 products
-    await pool.query(
-      'DELETE FROM products WHERE id = ?',
-      [productId]
-    )
+    // 已归档的商品（历史记录）不允许删除
+    if (products[0].is_archived === 1) {
+      return res.status(403).json({ code: 403, message: '历史记录不可删除' })
+    }
+
+    // 草稿商品/无历史的新商品可以安全删除（没有关联的 auctions 记录）
+    await pool.query('DELETE FROM products WHERE id = ?', [productId])
 
     res.json({ code: 200, message: '商品已删除' })
   } catch (err) {
@@ -257,18 +258,6 @@ router.put('/:id', authenticate, authorize('merchant'), async (req, res) => {
       return res.status(400).json({ code: 400, message: '商品名称不能为空' })
     }
 
-    // 检查该商品是否已有历史竞拍记录——有则禁止修改
-    const [auctionHistory] = await pool.query(
-      'SELECT id FROM auctions WHERE product_id = ? LIMIT 1',
-      [productId]
-    )
-    if (auctionHistory.length > 0) {
-      return res.status(403).json({
-        code: 403,
-        message: '该商品已有竞拍记录，无法修改。如需重新上架，请创建新商品。'
-      })
-    }
-
     await pool.query(
       'UPDATE products SET name = ?, image = ?, description = ? WHERE id = ?',
       [name.trim(), image || null, description || null, productId]
@@ -277,41 +266,6 @@ router.put('/:id', authenticate, authorize('merchant'), async (req, res) => {
     res.json({ code: 200, message: '商品已更新' })
   } catch (err) {
     console.error('更新商品失败：', err)
-    res.status(500).json({ code: 500, message: '服务器内部错误' })
-  }
-})
-
-// ============================================
-// POST /api/products/:id/duplicate — 复制为新商品（有历史记录的旧商品变只读）
-// ============================================
-router.post('/:id/duplicate', authenticate, authorize('merchant'), async (req, res) => {
-  try {
-    const productId = Number(req.params.id)
-
-    const [products] = await pool.query(
-      'SELECT * FROM products WHERE id = ?',
-      [productId]
-    )
-    if (products.length === 0) {
-      return res.status(404).json({ code: 404, message: '商品不存在' })
-    }
-    if (products[0].merchant_id !== req.user.id) {
-      return res.status(403).json({ code: 403, message: '只能复制自己的商品' })
-    }
-
-    const orig = products[0]
-    const [result] = await pool.query(
-      "INSERT INTO products (merchant_id, name, image, description, status) VALUES (?, ?, ?, ?, 'active')",
-      [req.user.id, orig.name, orig.image, orig.description]
-    )
-
-    res.status(201).json({
-      code: 201,
-      message: '已复制为新商品',
-      data: { id: result.insertId }
-    })
-  } catch (err) {
-    console.error('复制商品失败：', err)
     res.status(500).json({ code: 500, message: '服务器内部错误' })
   }
 })
