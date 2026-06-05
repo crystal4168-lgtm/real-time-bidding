@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Typography, Tag, Modal, Form, Input, message, Space, Select, Divider, Tooltip, Tabs, Drawer, Statistic, Pagination } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined, UserOutlined } from '@ant-design/icons'
+import { Button, Typography, Tag, Modal, Form, Input, message, Space, Select, Divider, Tooltip, Drawer, Statistic, Pagination } from 'antd'
+import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons'
 import api from '../api'
 import useStore from '../store'
 import socket from '../socket'
@@ -797,7 +797,7 @@ export default function MerchantDashboard() {
   }
 
   return (
-    <div style={{ maxWidth: '100%', minHeight: '100vh', background: '#f5f5f5', paddingBottom: activeTab === 'draft' ? 56 : 0 }}>
+    <div style={{ maxWidth: 480, margin: '0 auto', minHeight: '100vh', background: '#f5f5f5', paddingBottom: 56 }}>
       {/* ===== 顶部固定导航栏 ===== */}
       <div style={{
         position: 'sticky', top: 0, zIndex: 100, height: 56,
@@ -818,279 +818,248 @@ export default function MerchantDashboard() {
         >
           {isLive ? '⏹ 下播' : '🔴 开播'}
         </Button>
-        <div onClick={() => setActiveTab('profile')}
-          style={{ fontSize: 14, color: '#667eea', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}>
-          <UserOutlined />
-          个人中心
-        </div>
       </div>
 
-      {/* ===== Tabs 主体 ===== */}
-      <Tabs
-        activeKey={activeTab}
-        onChange={setActiveTab}
-        centered
-        style={{ background: '#fff', marginBottom: 0 }}
-        items={[
-          {
-            key: 'live',
-            label: `直播记录`,
-            children: (
-              <div style={{ padding: '0 16px 80px' }}>
-                {/* ===== 区域一：本场直播（仅开播时显示） ===== */}
-                {isLive && currentSessionId && (
-                  <div style={{
-                    background: '#fff', borderRadius: 12, border: '1px solid #ff4d4f',
-                    padding: '14px 16px', marginBottom: 16
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-                      <span style={{ fontSize: 11, color: '#ff4d4f', fontWeight: 600 }}>🔴 本场直播</span>
-                      <InlineEditName
-                          name={currentSessionName}
-                          onSave={(newName) => {
-                            setCurrentSessionName(newName)
-                            api.patch(`/merchants/sessions/${currentSessionId}/name`, { name: newName }).catch(() => {})
-                          }}
-                        />
+      {/* ===== Tab 内容 ===== */}
+      {activeTab === 'live' && (
+        <div style={{ padding: '0 16px 80px' }}>
+          {/* ===== 区域一：本场直播（仅开播时显示） ===== */}
+          {isLive && currentSessionId && (
+            <div style={{
+              background: '#fff', borderRadius: 12, border: '1px solid #ff4d4f',
+              padding: '14px 16px', marginBottom: 16
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                <span style={{ fontSize: 11, color: '#ff4d4f', fontWeight: 600 }}>🔴 本场直播</span>
+                <InlineEditName
+                    name={currentSessionName}
+                    onSave={(newName) => {
+                      setCurrentSessionName(newName)
+                      api.patch(`/merchants/sessions/${currentSessionId}/name`, { name: newName }).catch(() => {})
+                    }}
+                  />
+              </div>
+              <div style={{ fontSize: 11, color: '#999', marginBottom: 12 }}>
+                开播时间：{new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
+              </div>
+              <div style={{ borderTop: '1px solid #f0f0f0', paddingTop: 12 }}>
+                {loading ? (
+                  <div style={{ textAlign: 'center', padding: 20, color: '#999' }}>加载中...</div>
+                ) : liveProducts.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 20, color: '#999', fontSize: 13 }}>
+                    暂无直播商品
+                  </div>
+                ) : liveProducts.map((p, idx) => renderProductCard(p, idx))}
+              </div>
+            </div>
+          )}
+
+          {/* ===== 区域二：历史场次列表 ===== */}
+          <div>
+            <Text strong style={{ fontSize: 15, display: 'block', marginBottom: 12 }}>
+              历史场次 {sessionsTotal > 0 && `(共${sessionsTotal}场)`}
+            </Text>
+
+            {sessions.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 40, color: '#999', fontSize: 13 }}>
+                暂无历史场次
+              </div>
+            ) : sessions.map(session => (
+              <div key={session.id} style={{
+                background: '#fff', borderRadius: 12, border: '1px solid #f0f0f0',
+                marginBottom: 12, overflow: 'hidden'
+              }}>
+                <div
+                  onClick={() => handleSessionExpand(session.id)}
+                  style={{
+                    padding: '14px 16px', cursor: 'pointer',
+                    display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                       <InlineEditName
+                         name={session.name}
+                         onSave={(newName) => handleEditSessionName(session.id, newName)}
+                       />
                     </div>
-                    <div style={{ fontSize: 11, color: '#999', marginBottom: 12 }}>
-                      开播时间：{new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
+                    <div style={{ fontSize: 11, color: '#999' }}>
+                      {new Date(session.started_at).toLocaleString('zh-CN', {
+                        month: '2-digit', day: '2-digit',
+                        hour: '2-digit', minute: '2-digit'
+                      })}
+                      {session.ended_at ? ' - ' + new Date(session.ended_at).toLocaleString('zh-CN', {
+                        hour: '2-digit', minute: '2-digit'
+                      }) : ''}
                     </div>
-                    <div style={{ borderTop: '1px solid #f0f0f0', paddingTop: 12 }}>
-                      {loading ? (
-                        <div style={{ textAlign: 'center', padding: 20, color: '#999' }}>加载中...</div>
-                      ) : liveProducts.length === 0 ? (
-                        <div style={{ textAlign: 'center', padding: 20, color: '#999', fontSize: 13 }}>
-                          暂无直播商品
-                        </div>
-                      ) : liveProducts.map((p, idx) => renderProductCard(p, idx))}
+                    <div style={{ fontSize: 11, color: '#666', marginTop: 4 }}>
+                      共 {session.product_count} 件商品
+                      {session.sold_count > 0 && `  · 成交 ${session.sold_count} 单`}
                     </div>
+                  </div>
+                  <span style={{ fontSize: 12, color: '#999' }}>
+                    {expandedSessionId === session.id ? '收起 ▲' : '展开 ▼'}
+                  </span>
+                </div>
+
+                {expandedSessionId === session.id && (
+                  <div style={{ borderTop: '1px solid #f0f0f0', padding: '0 16px 12px' }}>
+                    {expandedSessionLoading ? (
+                      <div style={{ textAlign: 'center', padding: 20, color: '#999' }}>加载中...</div>
+                    ) : expandedSessionProducts.length === 0 ? (
+                      <div style={{ textAlign: 'center', padding: 20, color: '#999', fontSize: 13 }}>
+                        该场次暂无商品
+                      </div>
+                    ) : expandedSessionProducts.map((p, idx) => renderProductCard(p, idx))}
                   </div>
                 )}
-
-                {/* ===== 区域二：历史场次列表 ===== */}
-                <div>
-                  <Text strong style={{ fontSize: 15, display: 'block', marginBottom: 12 }}>
-                    历史场次 {sessionsTotal > 0 && `(共${sessionsTotal}场)`}
-                  </Text>
-
-                  {sessions.length === 0 ? (
-                    <div style={{ textAlign: 'center', padding: 40, color: '#999', fontSize: 13 }}>
-                      暂无历史场次
-                    </div>
-                  ) : sessions.map(session => (
-                    <div key={session.id} style={{
-                      background: '#fff', borderRadius: 12, border: '1px solid #f0f0f0',
-                      marginBottom: 12, overflow: 'hidden'
-                    }}>
-                      {/* 场次头部（可点击展开） */}
-                      <div
-                        onClick={() => handleSessionExpand(session.id)}
-                        style={{
-                          padding: '14px 16px', cursor: 'pointer',
-                          display: 'flex', justifyContent: 'space-between', alignItems: 'center'
-                        }}
-                      >
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                             <InlineEditName
-                               name={session.name}
-                               onSave={(newName) => handleEditSessionName(session.id, newName)}
-                             />
-                          </div>
-                          <div style={{ fontSize: 11, color: '#999' }}>
-                            {new Date(session.started_at).toLocaleString('zh-CN', {
-                              month: '2-digit', day: '2-digit',
-                              hour: '2-digit', minute: '2-digit'
-                            })}
-                            {session.ended_at ? ' - ' + new Date(session.ended_at).toLocaleString('zh-CN', {
-                              hour: '2-digit', minute: '2-digit'
-                            }) : ''}
-                          </div>
-                          <div style={{ fontSize: 11, color: '#666', marginTop: 4 }}>
-                            共 {session.product_count} 件商品
-                            {session.sold_count > 0 && `  · 成交 ${session.sold_count} 单`}
-                          </div>
-                        </div>
-                        <span style={{ fontSize: 12, color: '#999' }}>
-                          {expandedSessionId === session.id ? '收起 ▲' : '展开 ▼'}
-                        </span>
-                      </div>
-
-                      {/* 展开后的商品列表 */}
-                      {expandedSessionId === session.id && (
-                        <div style={{ borderTop: '1px solid #f0f0f0', padding: '0 16px 12px' }}>
-                          {expandedSessionLoading ? (
-                            <div style={{ textAlign: 'center', padding: 20, color: '#999' }}>加载中...</div>
-                          ) : expandedSessionProducts.length === 0 ? (
-                            <div style={{ textAlign: 'center', padding: 20, color: '#999', fontSize: 13 }}>
-                              该场次暂无商品
-                            </div>
-                          ) : expandedSessionProducts.map((p, idx) => renderProductCard(p, idx))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-
-                  {/* 分页 */}
-                  {sessionsTotal > 10 && (
-                    <div style={{ textAlign: 'center', padding: '16px 0' }}>
-                      <Pagination
-                        current={sessionsPage}
-                        pageSize={10}
-                        total={sessionsTotal}
-                        onChange={(p) => loadSessions(p)}
-                        showTotal={(total) => `共 ${total} 场`}
-                        size="small"
-                      />
-                    </div>
-                  )}
-                </div>
               </div>
-            )
-          },
-          {
-            key: 'draft',
-            label: `待上架商品 (${draftProducts.length})`,
-            children: loading ? (
-              <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>加载中...</div>
-            ) : draftProducts.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>暂无待上架商品</div>
-            ) : (
-              <div style={{ padding: '0 16px 80px' }}>
-                {draftProducts.map((p, idx) => (
-                  <div key={p.id} style={{
-                    display: 'flex', alignItems: 'center', gap: 10,
-                    padding: '12px 0',
-                    borderBottom: idx < draftProducts.length - 1 ? '1px solid #f0f0f0' : 'none'
-                  }}>
-                    {/* 商品图片 */}
-                    {p.image ? (
-                      <img src={p.image} alt={p.name}
-                        style={{ width: 48, height: 48, borderRadius: 8, objectFit: 'cover', flexShrink: 0, background: '#f5f5f5' }}
-                        onError={e => { e.target.style.display = 'none' }} />
-                    ) : (
-                      <div style={{
-                        width: 48, height: 48, borderRadius: 8,
-                        background: 'linear-gradient(135deg, #667eea, #764ba2)',
-                        flexShrink: 0, display: 'flex', alignItems: 'center',
-                        justifyContent: 'center', color: '#fff', fontSize: 18
-                      }}>🛍</div>
-                    )}
-                    {/* 商品信息 */}
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <Text strong ellipsis style={{ display: 'block', fontSize: 14 }}>{p.name || '未命名'}</Text>
-                      <Text type="secondary" ellipsis style={{ fontSize: 12 }}>
-                        {p.description?.slice(0, 30) || '暂无描述'}
-                      </Text>
-                    </div>
-                    {/* 操作按钮 */}
-                    <Space size={4}>
-                      <Tooltip title="编辑商品，创建竞拍">
-                        <Button size="small" icon={<EditOutlined />}
-                          onClick={() => handleEditProduct(p)} />
-                      </Tooltip>
-                      <Tooltip title="删除商品">
-                        <Button size="small" danger icon={<DeleteOutlined />}
-                          onClick={() => deleteProduct(p)} />
-                      </Tooltip>
-                    </Space>
-                  </div>
-                ))}
+            ))}
+
+            {sessionsTotal > 10 && (
+              <div style={{ textAlign: 'center', padding: '16px 0' }}>
+                <Pagination
+                  current={sessionsPage}
+                  pageSize={10}
+                  total={sessionsTotal}
+                  onChange={(p) => loadSessions(p)}
+                  showTotal={(total) => `共 ${total} 场`}
+                  size="small"
+                />
               </div>
-            )
-          },
-          {
-            key: 'profile',
-            label: '个人中心',
-            children: (
-              <div style={{ padding: '0 16px' }}>
-                {/* 头像区 */}
-                <div style={{
-                  display: 'flex', flexDirection: 'column', alignItems: 'center',
-                  padding: '24px 0 20px'
-                }}>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'draft' && (
+        loading ? (
+          <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>加载中...</div>
+        ) : draftProducts.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>暂无待上架商品</div>
+        ) : (
+          <div style={{ padding: '0 16px 80px' }}>
+            {draftProducts.map((p, idx) => (
+              <div key={p.id} style={{
+                display: 'flex', alignItems: 'center', gap: 10,
+                padding: '12px 0',
+                borderBottom: idx < draftProducts.length - 1 ? '1px solid #f0f0f0' : 'none'
+              }}>
+                {p.image ? (
+                  <img src={p.image} alt={p.name}
+                    style={{ width: 48, height: 48, borderRadius: 8, objectFit: 'cover', flexShrink: 0, background: '#f5f5f5' }}
+                    onError={e => { e.target.style.display = 'none' }} />
+                ) : (
                   <div style={{
-                    width: 72, height: 72, borderRadius: '50%',
+                    width: 48, height: 48, borderRadius: 8,
                     background: 'linear-gradient(135deg, #667eea, #764ba2)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    color: '#fff', fontSize: 28, fontWeight: 700, marginBottom: 12
-                  }}>
-                    {(userInfo?.username || 'S').charAt(0).toUpperCase()}
-                  </div>
-                  <Text style={{ fontSize: 18, fontWeight: 600 }}>{userInfo?.username || '商家'}</Text>
-                  <Text type="secondary" style={{ fontSize: 12, marginTop: 4 }}>账号 ID：{userInfo?.id || '-'}</Text>
+                    flexShrink: 0, display: 'flex', alignItems: 'center',
+                    justifyContent: 'center', color: '#fff', fontSize: 18
+                  }}>🛍</div>
+                )}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Text strong ellipsis style={{ display: 'block', fontSize: 14 }}>{p.name || '未命名'}</Text>
+                  <Text type="secondary" ellipsis style={{ fontSize: 12 }}>
+                    {p.description?.slice(0, 30) || '暂无描述'}
+                  </Text>
                 </div>
-
-                {/* 经营数据 */}
-                <div style={{
-                  display: 'flex', marginBottom: 20,
-                  background: '#fff', borderRadius: 12,
-                  border: '1px solid #f0f0f0', overflow: 'hidden'
-                }}>
-                  <div style={{
-                    flex: 1, textAlign: 'center', padding: '16px 12px',
-                    borderRight: '1px solid #f0f0f0'
-                  }}>
-                    <div style={{ fontSize: 22, fontWeight: 700, color: '#667eea' }}>
-                      ¥{Number(stats.total_revenue).toFixed(2)}
-                    </div>
-                    <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>总收入</div>
-                  </div>
-                  <div style={{
-                    flex: 1, textAlign: 'center', padding: '16px 12px'
-                  }}>
-                    <div style={{ fontSize: 22, fontWeight: 700, color: '#667eea' }}>
-                      {stats.total_orders}
-                    </div>
-                    <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>成交订单数</div>
-                  </div>
-                </div>
-
-                {/* 个人简介 */}
-                <div style={{
-                  background: '#fff', borderRadius: 12, padding: 16,
-                  border: '1px solid #f0f0f0', marginBottom: 12
-                }}>
-                  <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 8 }}>个人简介</Text>
-                  <TextArea
-                    value={bio}
-                    onChange={e => setBio(e.target.value)}
-                    placeholder="介绍一下你的店铺..."
-                    maxLength={100}
-                    showCount
-                    rows={3}
-                    style={{ borderRadius: 8, height: 100, marginBottom: 10 }}
-                  />
-                  <Button type="primary" block
-                    onClick={handleSaveBio}
-                    loading={savingBio}
-                    style={{ height: 44, borderRadius: 8, fontSize: 14 }}>
-                    保存简介
-                  </Button>
-                </div>
-
-                {/* 退出登录 */}
-                <Button
-                  type="default"
-                  danger
-                  block
-                  onClick={handleLogoutConfirm}
-                  style={{ height: 48, borderRadius: 8, fontSize: 15 }}>
-                  退出登录
-                </Button>
-
-                <div style={{ height: 24 }} />
+                <Space size={4}>
+                  <Tooltip title="编辑商品，创建竞拍">
+                    <Button size="small" icon={<EditOutlined />}
+                      onClick={() => handleEditProduct(p)} />
+                  </Tooltip>
+                  <Tooltip title="删除商品">
+                    <Button size="small" danger icon={<DeleteOutlined />}
+                      onClick={() => deleteProduct(p)} />
+                  </Tooltip>
+                </Space>
               </div>
-            )
-          }
-        ]}
-      />
+            ))}
+          </div>
+        )
+      )}
 
-      {/* ===== 底部固定操作区 ===== */}
+      {activeTab === 'profile' && (
+        <div style={{ padding: '0 16px' }}>
+          <div style={{
+            display: 'flex', flexDirection: 'column', alignItems: 'center',
+            padding: '24px 0 20px'
+          }}>
+            <div style={{
+              width: 72, height: 72, borderRadius: '50%',
+              background: 'linear-gradient(135deg, #667eea, #764ba2)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              color: '#fff', fontSize: 28, fontWeight: 700, marginBottom: 12
+            }}>
+              {(userInfo?.username || 'S').charAt(0).toUpperCase()}
+            </div>
+            <Text style={{ fontSize: 18, fontWeight: 600 }}>{userInfo?.username || '商家'}</Text>
+            <Text type="secondary" style={{ fontSize: 12, marginTop: 4 }}>账号 ID：{userInfo?.id || '-'}</Text>
+          </div>
+
+          <div style={{
+            display: 'flex', marginBottom: 20,
+            background: '#fff', borderRadius: 12,
+            border: '1px solid #f0f0f0', overflow: 'hidden'
+          }}>
+            <div style={{
+              flex: 1, textAlign: 'center', padding: '16px 12px',
+              borderRight: '1px solid #f0f0f0'
+            }}>
+              <div style={{ fontSize: 22, fontWeight: 700, color: '#667eea' }}>
+                ¥{Number(stats.total_revenue).toFixed(2)}
+              </div>
+              <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>总收入</div>
+            </div>
+            <div style={{
+              flex: 1, textAlign: 'center', padding: '16px 12px'
+            }}>
+              <div style={{ fontSize: 22, fontWeight: 700, color: '#667eea' }}>
+                {stats.total_orders}
+              </div>
+              <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>成交订单数</div>
+            </div>
+          </div>
+
+          <div style={{
+            background: '#fff', borderRadius: 12, padding: 16,
+            border: '1px solid #f0f0f0', marginBottom: 12
+          }}>
+            <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 8 }}>个人简介</Text>
+            <TextArea
+              value={bio}
+              onChange={e => setBio(e.target.value)}
+              placeholder="介绍一下你的店铺..."
+              maxLength={100}
+              showCount
+              rows={3}
+              style={{ borderRadius: 8, height: 100, marginBottom: 10 }}
+            />
+            <Button type="primary" block
+              onClick={handleSaveBio}
+              loading={savingBio}
+              style={{ height: 44, borderRadius: 8, fontSize: 14 }}>
+              保存简介
+            </Button>
+          </div>
+
+          <Button
+            type="default"
+            danger
+            block
+            onClick={handleLogoutConfirm}
+            style={{ height: 48, borderRadius: 8, fontSize: 15 }}>
+            退出登录
+          </Button>
+
+          <div style={{ height: 24 }} />
+        </div>
+      )}
+
+      {/* ===== 底部固定添加商品按钮（仅待上架 Tab） ===== */}
       {activeTab === 'draft' && (
         <div style={{
-          position: 'fixed', bottom: 0, left: '50%', transform: 'translateX(-50%)',
+          position: 'fixed', bottom: 56, left: '50%', transform: 'translateX(-50%)',
           width: '100%', maxWidth: 480, height: 72,
           background: '#fff', padding: '12px 16px',
           boxShadow: '0 -2px 8px rgba(0,0,0,0.06)',
@@ -1110,6 +1079,49 @@ export default function MerchantDashboard() {
           </Button>
         </div>
       )}
+
+      {/* ===== 底部导航栏 ===== */}
+      <div style={{
+        position: 'fixed', bottom: 0, left: '50%',
+        transform: 'translateX(-50%)',
+        width: '100%', maxWidth: 480, height: 56,
+        background: '#fff', borderTop: '1px solid #f0f0f0',
+        display: 'flex', zIndex: 100, boxShadow: '0 -2px 8px rgba(0,0,0,0.04)'
+      }}>
+        <div onClick={() => setActiveTab('live')} style={{
+          flex: 1, display: 'flex', flexDirection: 'column',
+          alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+          color: activeTab === 'live' ? '#667eea' : '#999',
+          transition: 'color 0.2s'
+        }}>
+          <span style={{ fontSize: 20, marginBottom: 2 }}>🎬</span>
+          <span style={{ fontSize: 10, fontWeight: activeTab === 'live' ? 600 : 400 }}>
+            直播记录
+          </span>
+        </div>
+        <div onClick={() => setActiveTab('draft')} style={{
+          flex: 1, display: 'flex', flexDirection: 'column',
+          alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+          color: activeTab === 'draft' ? '#667eea' : '#999',
+          transition: 'color 0.2s'
+        }}>
+          <span style={{ fontSize: 20, marginBottom: 2 }}>📦</span>
+          <span style={{ fontSize: 10, fontWeight: activeTab === 'draft' ? 600 : 400 }}>
+            待上架
+          </span>
+        </div>
+        <div onClick={() => setActiveTab('profile')} style={{
+          flex: 1, display: 'flex', flexDirection: 'column',
+          alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+          color: activeTab === 'profile' ? '#667eea' : '#999',
+          transition: 'color 0.2s'
+        }}>
+          <span style={{ fontSize: 20, marginBottom: 2 }}>👤</span>
+          <span style={{ fontSize: 10, fontWeight: activeTab === 'profile' ? 600 : 400 }}>
+            个人中心
+          </span>
+        </div>
+      </div>
 
       {/* ===== 添加商品 Drawer ===== */}
       <Drawer
