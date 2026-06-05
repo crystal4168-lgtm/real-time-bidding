@@ -30,6 +30,10 @@ const rankIcons = [
  *   auctionId        Number|String   当前竞拍ID（用于请求排行榜）
  *   currentUserId    Number|String   当前登录用户ID（用于高亮）
  *   bidUpdateCount   Number   出价更新计数器，变化时刷新排行榜
+ *   leaderboardData  Array    WebSocket 推送的排行榜数据（优先使用，无需 HTTP 请求）
+ *   currentUsername  String   当前登录用户名（用于 Redis 排行榜高亮）
+ *   totalBidCount    Number   真实出价次数（从 MySQL，WebSocket 推送）
+ *   participantCount Number   参与人数（从 Redis ZSet，WebSocket 推送）
  */
 export default function BidPanel({
   status = 'none',
@@ -42,10 +46,20 @@ export default function BidPanel({
   loading = false,
   auctionId,
   currentUserId,
-  bidUpdateCount = 0
+  bidUpdateCount = 0,
+  leaderboardData = [],
+  currentUsername = '',
+  totalBidCount = 0,
+  participantCount = 0
 }) {
   const [bids, setBids] = useState([])
   const [bidsLoading, setBidsLoading] = useState(false)
+  // 出价统计：优先用 WebSocket 推送的 props，回退到本地 HTTP 获取的值
+  const [localTotalBidCount, setLocalTotalBidCount] = useState(0)
+  const [localParticipantCount, setLocalParticipantCount] = useState(0)
+
+  const displayTotalBidCount = totalBidCount > 0 ? totalBidCount : localTotalBidCount
+  const displayParticipantCount = participantCount > 0 ? participantCount : (localParticipantCount || bids.length)
 
   // 最低出价规则：
   //  - 第一笔出价：最低 = 起拍价（此时 bids 为空，currentPrice 通常等于起拍价）
@@ -65,14 +79,25 @@ export default function BidPanel({
     setMsg('')
   }, [minBid, status])
 
-  // ========== 加载出价排行榜 ==========
+  // ========== 加载出价排行榜（优先使用 WebSocket 推送数据） ==========
   useEffect(() => {
+    if (leaderboardData && leaderboardData.length > 0) {
+      setBids(leaderboardData)
+      return
+    }
     if (!auctionId) return
     (async () => {
       setBidsLoading(true)
       try {
         const res = await api.get(`/auctions/${auctionId}/bids`)
         setBids(res.bids || [])
+        // 从 HTTP 响应更新两个计数
+        if (res.total_bid_count !== undefined) {
+          setLocalTotalBidCount(res.total_bid_count)
+        }
+        if (res.participant_count !== undefined) {
+          setLocalParticipantCount(res.participant_count)
+        }
       } catch (_) {}
       finally { setBidsLoading(false) }
     })()
@@ -228,7 +253,7 @@ export default function BidPanel({
           <Text strong style={{ color: '#e84343', margin: '0 4px' }}>
             ¥{minBid.toFixed(2)}
           </Text>
-          {maxPrice
+          {maxPrice != null && maxPrice > 0
             ? <>| 封顶价 <Text strong>¥{Number(maxPrice).toFixed(2)}</Text></>
             : '| 无封顶'
           }
@@ -298,7 +323,9 @@ export default function BidPanel({
           }}>
             <Text strong style={{ fontSize: 13, color: '#333' }}>出价排行</Text>
             <Text type="secondary" style={{ fontSize: 11 }}>
-              共 {bids.length} 次出价
+              {displayParticipantCount > 0
+                ? `共 ${displayParticipantCount} 人出价 · ${displayTotalBidCount} 次`
+                : '暂无出价'}
             </Text>
           </div>
 
@@ -311,12 +338,13 @@ export default function BidPanel({
           ) : (
             <div style={{ maxHeight: 240, overflowY: 'auto' }}>
               {bids.slice(0, 10).map((bid, i) => {
-                const isMe = currentUserId != null && Number(bid.user_id) === Number(currentUserId)
+                const isMe = currentUserId != null ? Number(bid.user_id) === Number(currentUserId) : false
+                const isMeByName = currentUsername && bid.username === currentUsername
                 return (
                   <div key={i} style={{
                     display: 'flex', alignItems: 'center', gap: 8,
                     padding: '6px 4px', borderRadius: 6,
-                    background: isMe ? '#f0f5ff' : 'transparent',
+                    background: isMe || isMeByName ? '#f0f5ff' : 'transparent',
                     marginBottom: 2
                   }}>
                     {/* 排名 */}
@@ -329,12 +357,12 @@ export default function BidPanel({
                     </div>
                     {/* 用户名 */}
                     <div style={{
-                      flex: 1, fontSize: 12, fontWeight: isMe ? 600 : 400,
-                      color: isMe ? '#667eea' : '#666',
+                      flex: 1, fontSize: 12, fontWeight: isMe || isMeByName ? 600 : 400,
+                      color: isMe || isMeByName ? '#667eea' : '#666',
                       whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
                     }}>
                       {bid.username}
-                      {isMe && <Tag color="processing" style={{ fontSize: 9, lineHeight: '14px', marginLeft: 4, padding: '0 4px' }}>我</Tag>}
+                      {(isMe || isMeByName) && <Tag color="processing" style={{ fontSize: 9, lineHeight: '14px', marginLeft: 4, padding: '0 4px' }}>我</Tag>}
                     </div>
                     {/* 出价金额 */}
                     <div style={{
@@ -343,13 +371,15 @@ export default function BidPanel({
                       ¥{Number(bid.amount).toFixed(2)}
                     </div>
                     {/* 出价时间 */}
-                    <div style={{
-                      fontSize: 10, color: '#bbb', flexShrink: 0, width: 50, textAlign: 'right'
-                    }}>
-                      {new Date(bid.created_at).toLocaleString('zh-CN', {
-                        hour: '2-digit', minute: '2-digit', second: '2-digit'
-                      })}
-                    </div>
+                    {bid.created_at && (
+                      <div style={{
+                        fontSize: 10, color: '#bbb', flexShrink: 0, width: 50, textAlign: 'right'
+                      }}>
+                        {new Date(bid.created_at).toLocaleString('zh-CN', {
+                          hour: '2-digit', minute: '2-digit', second: '2-digit'
+                        })}
+                      </div>
+                    )}
                   </div>
                 )
               })}

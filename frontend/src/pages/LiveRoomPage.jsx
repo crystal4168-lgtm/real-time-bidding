@@ -67,6 +67,9 @@ export default function LiveRoomPage() {
   const [bidLoading, setBidLoading] = useState(false)
   const [selectedAuction, setSelectedAuction] = useState(null)
   const [bidUpdateCount, setBidUpdateCount] = useState(0)
+  const [bidLeaderboard, setBidLeaderboard] = useState([])
+  const [totalBidCount, setTotalBidCount] = useState(0)
+  const [participantCount, setParticipantCount] = useState(0)
 
   // ========== Ref（解决 socket 回调闭包陷阱） ==========
   const productsRef = useRef(products)
@@ -162,6 +165,13 @@ export default function LiveRoomPage() {
       setCurrentPriceStore(data.current_price) // 更新 store
       setBidCount(data.bid_count)
       setBidUpdateCount(c => c + 1) // 触发 BidPanel 刷新排行榜
+      // 如果广播携带排行榜数据，直接更新
+      if (data.leaderboard && data.leaderboard.length > 0) {
+        setBidLeaderboard(data.leaderboard)
+      }
+      // 更新出价统计
+      if (data.total_bid_count !== undefined) setTotalBidCount(data.total_bid_count)
+      if (data.participant_count !== undefined) setParticipantCount(data.participant_count)
       // 判断当前用户是否被超越
       // 只有不是自己出的价，才判断是否被超越
       const isMyBid = data.bidder === usernameRef.current
@@ -280,6 +290,7 @@ export default function LiveRoomPage() {
           bid_increment: startedProduct.bid_increment,
           max_price: startedProduct.max_price || null,
           duration: startedProduct.duration,
+          end_time: data.end_time,
           auction_status: 'active'
         }
         setHighlightedProduct(highlightData)
@@ -502,7 +513,7 @@ export default function LiveRoomPage() {
         current_price: Number(data.current_price),
         starting_price: Number(data.starting_price),
         bid_increment: Number(data.bid_increment),
-        max_price: data.max_price ? Number(data.max_price) : null,
+        max_price: data.max_price != null ? Number(data.max_price) : null,
         duration: Number(data.duration || prev?.duration || 0),
         end_time: parseEndTime(data.end_time) || prev?.end_time || null,
         status: data.status
@@ -575,7 +586,7 @@ export default function LiveRoomPage() {
       name: item.product_name || item.name,
       starting_price: Number(item.starting_price || 0),
       bid_increment: Number(item.bid_increment || 10),
-      max_price: item.max_price ? Number(item.max_price) : null,
+      max_price: item.max_price != null ? Number(item.max_price) : null,
       current_price: Number(item.current_price || item.starting_price || 0),
       duration: Number(item.duration || 0),
       end_time: parseEndTime(item.end_time),
@@ -989,7 +1000,7 @@ export default function LiveRoomPage() {
             <div>
               <span style={{ color: 'rgba(255,255,255,0.4)' }}>封顶价</span>
               <span style={{ color: '#fff', fontWeight: 600, marginLeft: 4 }}>
-                {currentHighlighted.max_price ? `¥${Number(currentHighlighted.max_price).toFixed(0)}` : '无'}
+                {currentHighlighted.max_price != null && Number(currentHighlighted.max_price) > 0 ? `¥${Number(currentHighlighted.max_price).toFixed(0)}` : '无'}
               </span>
             </div>
             <div>
@@ -1063,7 +1074,7 @@ export default function LiveRoomPage() {
                 <Text type="secondary" style={{ fontSize: 12 }}>
                   起拍 ¥{selectedAuction.starting_price}
                   {' | '}加价 ¥{selectedAuction.bid_increment}
-                  {selectedAuction.max_price ? ` | 封顶 ¥${selectedAuction.max_price}` : ''}
+                  {selectedAuction.max_price != null && Number(selectedAuction.max_price) > 0 ? ` | 封顶 ¥${selectedAuction.max_price}` : ''}
                 </Text>
               </div>
             </div>
@@ -1125,6 +1136,10 @@ export default function LiveRoomPage() {
               auctionId={selectedAuction?.id}
               currentUserId={userId}
               bidUpdateCount={bidUpdateCount}
+              leaderboardData={bidLeaderboard}
+              currentUsername={userInfo?.username || ''}
+              totalBidCount={totalBidCount}
+              participantCount={participantCount}
             />
           </div>
         </>

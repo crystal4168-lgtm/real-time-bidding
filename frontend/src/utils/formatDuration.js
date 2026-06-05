@@ -6,7 +6,7 @@
  */
 export const formatDuration = (seconds) => {
   const s = Number(seconds)
-  if (!s || s <= 0) return '-'
+  if (isNaN(s) || s <= 0) return '-'
   const mins = Math.floor(s / 60)
   const secs = s % 60
   if (mins > 0 && secs > 0) return `${mins}分${secs}秒`

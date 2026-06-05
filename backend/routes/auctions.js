@@ -387,10 +387,14 @@ router.post('/:id/bid', authenticate, async (req, res) => {
     await conn.commit()
     conn.release()
 
-    // ========== 第二步：更新 Redis 缓存（当前价、领先者） ==========
+    // ========== 第二步：更新 Redis 缓存（当前价、领先者、排行榜） ==========
     try {
       await redisClient.set(`auction:${id}:currentPrice`, amount)
       await redisClient.set(`auction:${id}:leaderId`, userId)
+      // 写入排行榜 ZSet（score = 出价金额，member = 用户名）
+      await redisClient.zAdd(`auction:${id}:leaderboard`, { score: amount, value: req.user.username })
+      // 只保留分数最高的前20条
+      await redisClient.zRemRangeByRank(`auction:${id}:leaderboard`, 0, -21)
     } catch (redisErr) {
       console.error('[bid] 更新 Redis 缓存失败:', redisErr.message)
     }
@@ -413,12 +417,39 @@ router.post('/:id/bid', authenticate, async (req, res) => {
         const io = req.app.get('io')
 
         if (io) {
-          // 广播新出价给所有在直播间的用户
+          // 读取最新前10名排行榜
+          let leaderboard = []
+          let participantCount = 0
+          try {
+            const redisClient = req.app.get('redis')
+            if (redisClient && redisClient.isOpen) {
+              const lbResults = await redisClient.zRangeWithScores(
+                `auction:${id}:leaderboard`,
+                0,
+                -1
+              )
+              leaderboard = lbResults
+                .sort((a, b) => b.score - a.score)
+                .slice(0, 10)
+                .map(item => ({
+                  username: item.value,
+                  amount: Number(item.score)
+                }))
+              participantCount = await redisClient.zCard(
+                `auction:${id}:leaderboard`
+              )
+            }
+          } catch (_) {}
+
+          // 广播新出价给所有在直播间的用户（含排行榜）
           broadcastBid(io, merchantId, {
             auction_id: Number(id),
             current_price: amount,
             bid_count: bidCount,
-            bidder: req.user.username
+            total_bid_count: bidCount,
+            participant_count: participantCount,
+            bidder: req.user.username,
+            leaderboard
           })
 
           // 如果达到封顶价，广播竞拍结束
@@ -472,22 +503,82 @@ router.post('/:id/bid', authenticate, async (req, res) => {
 })
 
 // ============================================
-// GET /api/auctions/:id/bids — 获取出价排行榜
+// GET /api/auctions/:id/bids — 获取出价排行榜（优先 Redis ZSet，回退 MySQL）
 // ============================================
 router.get('/:id/bids', authenticate, async (req, res) => {
   try {
+    const auctionId = req.params.id
+    const redisClient = req.app.get('redis')
+
+    // 从 Redis ZSet 取前20名（按分数从高到低）
+    if (redisClient && redisClient.isOpen) {
+      // 先获取所有带分数的成员
+      const allResults = await redisClient.zRangeWithScores(
+        `auction:${auctionId}:leaderboard`,
+        0,
+        -1
+      )
+
+      if (allResults.length > 0) {
+        // 手动按 score 从高到低排序，取前20
+        const top20 = allResults
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 20)
+
+        const bids = top20.map(item => ({
+          username: item.value,
+          amount: Number(item.score)
+        }))
+
+        // 获取真实出价次数（MySQL）
+        const [countResult] = await pool.query(
+          'SELECT COUNT(*) as total FROM bids WHERE auction_id = ?',
+          [auctionId]
+        )
+
+        // 参与人数 = Redis ZSet 长度
+        const participantCount = await redisClient.zCard(
+          `auction:${auctionId}:leaderboard`
+        )
+
+        return res.json({
+          bids,
+          source: 'redis',
+          total_bid_count: countResult[0].total,
+          participant_count: participantCount
+        })
+      }
+    }
+
+    // Redis 无数据时回退到 MySQL
     const [rows] = await pool.query(
-      `SELECT b.user_id, b.bid_amount AS amount, b.bid_time AS created_at, u.username
+      `SELECT u.username, u.id AS user_id, b.bid_amount AS amount
        FROM bids b
        JOIN users u ON b.user_id = u.id
        WHERE b.auction_id = ?
        ORDER BY b.bid_amount DESC
        LIMIT 20`,
-      [req.params.id]
+      [auctionId]
     )
-    res.json({ bids: rows })
+
+    // MySQL 回退时也获取统计信息
+    const [mysqlCountResult] = await pool.query(
+      'SELECT COUNT(*) as total FROM bids WHERE auction_id = ?',
+      [auctionId]
+    )
+    const [participantsResult] = await pool.query(
+      'SELECT COUNT(DISTINCT user_id) as total FROM bids WHERE auction_id = ?',
+      [auctionId]
+    )
+
+    res.json({
+      bids: rows,
+      source: 'mysql',
+      total_bid_count: mysqlCountResult[0].total,
+      participant_count: participantsResult[0].total
+    })
   } catch (err) {
-    console.error('[auctions] 获取出价排行失败:', err.message)
+    console.error('[GET bids]', err.message)
     res.status(500).json({ message: '服务器错误' })
   }
 })
@@ -516,6 +607,17 @@ router.get('/:id', authenticate, async (req, res) => {
     }
 
     const auction = auctions[0]
+
+    // 从 Redis 获取准确的结束时间（优先于 MySQL datetime）
+    try {
+      const redisClient = req.app.get('redis')
+      if (auction.status === 'active' && redisClient && redisClient.isOpen) {
+        const redisEndTime = await redisClient.get(`auction:${id}:endTime`)
+        if (redisEndTime) {
+          auction.end_time = Number(redisEndTime)
+        }
+      }
+    } catch (_) {}
 
     // 获取当前最高出价
     const [bids] = await pool.query(

@@ -11,7 +11,7 @@ export default function Countdown({ endTime }) {
   }, [endTime])
 
   // 无效 endTime 时显示 --:--
-  if (!endTime || isNaN(endTime)) {
+  if (endTime == null || isNaN(Number(endTime)) || Number(endTime) <= 0) {
     return <span style={{ color: '#e84343', fontSize: 10 }}>⏱ --:--</span>
   }
 
