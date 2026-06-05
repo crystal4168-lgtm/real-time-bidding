@@ -306,6 +306,21 @@ export default function LiveRoomPage() {
       })
     })
 
+    // 监听商品下架（商家下架后实时从列表中移除）
+    socket.on('product_unlisted', (data) => {
+      setProducts(prev => prev.filter(p => Number(p.auction_id) !== Number(data.auction_id)))
+      // 如果当前出价弹窗打开的正是该商品，关闭弹窗
+      if (selectedAuctionRef.current && Number(selectedAuctionRef.current.id) === Number(data.auction_id)) {
+        setSelectedAuction(null)
+        setShowBidPanel(false)
+      }
+      // 如果当前讲解中的正是该商品，清除讲解
+      if (highlightedRef.current && Number(highlightedRef.current.auction_id) === Number(data.auction_id)) {
+        setCurrentHighlighted(null)
+        setShowHighlightPanel(false)
+      }
+    })
+
     // 监听重连恢复（断线重连后自动恢复价格和倒计时）
     socket.on('auction_sync', (data) => {
       console.log('[重连恢复] 收到竞拍状态:', data)
@@ -360,6 +375,7 @@ export default function LiveRoomPage() {
       socket.off('auction_sync')
       socket.off('product_order_update')
       socket.off('product_added')
+      socket.off('product_unlisted')
     }
   }, [])
 

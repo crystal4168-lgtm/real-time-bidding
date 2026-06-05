@@ -1,6 +1,7 @@
 const express = require('express')
 const pool = require('../db')
 const { authenticate, authorize } = require('../middleware/auth')
+const { broadcastMerchantProductCount } = require('../socket/events')
 
 const router = express.Router()
 
@@ -176,6 +177,13 @@ router.post('/:id/deactivate', authenticate, authorize('merchant'), async (req, 
     )
     console.log('[deactivate] 竞拍已取消 productId:', productId)
 
+    // 查出该商品关联的竞拍（用于广播给直播间）
+    const [auctionRows] = await pool.query(
+      'SELECT id FROM auctions WHERE product_id = ? ORDER BY id DESC LIMIT 1',
+      [productId]
+    )
+    const auctionId = auctionRows[0]?.id
+
     // 将原商品标记为归档（只读历史，不出现在待上架列表中）
     await pool.query(
       'UPDATE products SET is_archived = 1 WHERE id = ?',
@@ -190,6 +198,24 @@ router.post('/:id/deactivate', authenticate, authorize('merchant'), async (req, 
       [req.user.id, orig.name, orig.image, orig.description]
     )
     console.log('[deactivate] 已创建草稿副本, newId:', result.insertId)
+
+    // WebSocket 广播—通知直播间移除该商品 + 竞拍大厅更新在播商品数
+    try {
+      const io = req.app.get('io')
+      const merchantId = req.user.id
+      if (io && auctionId) {
+        io.to(`room_${merchantId}`).emit('product_unlisted', {
+          auction_id: auctionId,
+          product_id: productId
+        })
+        console.log('[deactivate] 已广播 product_unlisted 到直播间')
+      }
+      if (io) {
+        await broadcastMerchantProductCount(io, pool, merchantId)
+      }
+    } catch (broadcastErr) {
+      console.error('[deactivate] 广播失败:', broadcastErr.message)
+    }
 
     res.json({
       code: 200,
