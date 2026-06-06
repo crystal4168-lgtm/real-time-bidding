@@ -99,6 +99,7 @@ export default function LiveRoomPage() {
   const [pendingDetailItem, setPendingDetailItem] = useState(null)
   const [remainingTime, setRemainingTime] = useState(null)  // 倒计时剩余毫秒
   const [cornerRemainingSecs, setCornerRemainingSecs] = useState(null)  // 左上角角标倒计时剩余秒数
+  const [isFollowed, setIsFollowed] = useState(false)
 
   // ========== 状态文案（直播间只看竞拍结果，不判断支付状态） ==========
   const getAuctionStatusLabel = (item) => {
@@ -748,6 +749,32 @@ export default function LiveRoomPage() {
         <source src="/demo.mp4" type="video/mp4" />
       </video>
 
+      {/* ========== 商家信息条（左上角） ========== */}
+      <div style={{
+        position: 'absolute', top: 52, left: 12, zIndex: 2,
+        background: 'rgba(0,0,0,0.45)', borderRadius: 20,
+        padding: '6px 10px', display: 'flex', alignItems: 'center',
+        width: 'auto', maxWidth: 'calc(100% - 80px)'
+      }}>
+        <span style={{
+          color: '#fff', fontSize: 13,
+          maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap'
+        }}>{merchantName || '商家'}</span>
+        <button
+          onClick={(e) => { e.stopPropagation(); setIsFollowed(v => !v) }}
+          style={{
+            marginLeft: 'auto', minWidth: 52, textAlign: 'center',
+            background: isFollowed ? 'rgba(255,255,255,0.25)' : '#FF1E3E',
+            color: '#fff', fontSize: 12, padding: '4px 14px',
+            borderRadius: 12, border: 'none', cursor: 'pointer',
+            flexShrink: 0, lineHeight: 1.4
+          }}
+        >
+          {isFollowed ? '已关注' : '关注'}
+        </button>
+      </div>
+
       {/* ========== 连接状态指示器（右上角） ========== */}
       <div style={{
         position: 'absolute', top: 12, right: 12, zIndex: 3,
@@ -774,8 +801,8 @@ export default function LiveRoomPage() {
         <div
           onClick={() => handleProductClick(currentProduct)}
           style={{
-            position: 'absolute', top: 56, left: 12, zIndex: 2,
-            background: 'rgba(0,0,0,0.7)',
+            position: 'absolute', top: 96, left: 12, zIndex: 2,
+            background: 'rgba(0,0,0,0.45)',
             borderRadius: 12, padding: '10px 14px',
             display: 'flex', alignItems: 'center', gap: 10,
             backdropFilter: 'blur(10px)', cursor: 'pointer',
