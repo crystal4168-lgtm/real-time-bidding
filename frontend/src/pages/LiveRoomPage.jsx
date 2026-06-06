@@ -972,125 +972,66 @@ export default function LiveRoomPage() {
       )}
 
       {/* ============================================== */}
-      {/* z-index 6: 讲解商品弹窗（右下角，显示完整商品信息） */}
+      {/* z-index 6: 讲解商品弹窗（右下角） */}
       {/* ============================================== */}
       {showHighlightPanel && currentHighlighted && !dismissedHighlight && !showCart && !showBidPanel && (
         <div style={{
           position: 'absolute', bottom: 80, right: 12, zIndex: 6,
-          width: 260, background: 'rgba(0,0,0,0.88)', borderRadius: 14, padding: 14,
-          backdropFilter: 'blur(14px)', border: '1px solid rgba(82,196,26,0.4)',
+          width: 180, background: '#fff', borderRadius: 16, overflow: 'hidden',
           animation: 'slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1)',
-          boxShadow: '0 4px 24px rgba(0,0,0,0.4)'
+          boxShadow: '0 4px 20px rgba(0,0,0,0.15)'
         }}>
-          {/* 关闭按钮 */}
+          {/* 状态标签（左上角） */}
+          <div style={{
+            position: 'absolute', top: 0, left: 0, zIndex: 2,
+            background: '#FF1E3E', color: '#fff',
+            fontSize: 12, padding: '4px 10px',
+            borderRadius: '0 0 8px 0',
+            fontWeight: 500, lineHeight: 1.4
+          }}>
+            {(currentHighlighted.auction_status || currentHighlighted.status) === 'active' ? '竞拍中' : '即将开拍'}
+          </div>
+
+          {/* 关闭按钮（右上角） */}
           <Button size="small" type="text" icon={<CloseOutlined />}
             onClick={() => setDismissedHighlight(true)}
-            style={{ position: 'absolute', top: 6, right: 6, color: 'rgba(255,255,255,0.5)', fontSize: 12 }} />
+            style={{ position: 'absolute', top: 4, right: 4, zIndex: 2, color: '#fff', fontSize: 12 }} />
 
-          {/* 商品图片 + 名称 */}
-          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 10 }}>
-            <div style={{
-              width: 40, height: 40, borderRadius: 10, flexShrink: 0,
-              overflow: 'hidden', background: '#f5f5f5'
-            }}>
-              {currentHighlighted.product_image ? (
-                <img src={currentHighlighted.product_image} alt={currentHighlighted.product_name}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  onError={e => { e.target.style.display = 'none'; e.target.parentNode.style.background = 'linear-gradient(135deg, #667eea, #764ba2)' }} />
-              ) : (
-                <div style={{
-                  width: '100%', height: '100%',
-                  background: 'linear-gradient(135deg, #667eea, #764ba2)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  color: '#fff', fontSize: 22
-                }}>🛍</div>
-              )}
+          {/* 商品图片 */}
+          <div style={{ width: '100%', height: 160, overflow: 'hidden', background: '#f5f5f5' }}>
+            {currentHighlighted.product_image ? (
+              <img src={currentHighlighted.product_image} alt={currentHighlighted.product_name}
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                onError={e => { e.target.style.display = 'none'; e.target.parentNode.style.background = 'linear-gradient(135deg, #667eea, #764ba2)' }} />
+            ) : (
+              <div style={{
+                width: '100%', height: '100%',
+                background: 'linear-gradient(135deg, #667eea, #764ba2)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                color: '#fff', fontSize: 32
+              }}>🛍</div>
+            )}
+          </div>
+
+          {/* 价格区域 */}
+          <div style={{ padding: '10px 12px', textAlign: 'center' }}>
+            <div style={{ color: '#FF1E3E', fontSize: 22, fontWeight: 'bold', lineHeight: 1.2 }}>
+              ¥ {Number(currentHighlighted.current_price || currentHighlighted.starting_price || 0).toFixed(0)}
             </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <Text style={{ color: '#fff', fontSize: 14, fontWeight: 700, display: 'block' }}>
-                {currentHighlighted.product_name || '商品'}
-              </Text>
-              {/* 竞拍状态标签 */}
-              {currentHighlighted.auction_status === 'active' && (
-                <Tag color="success" style={{ fontSize: 10, lineHeight: '14px', margin: '4px 0 0' }}>竞拍中</Tag>
-              )}
-              {currentHighlighted.auction_status === 'pending' && (
-                <Tag color="processing" style={{ fontSize: 10, lineHeight: '14px', margin: '4px 0 0' }}>即将开拍</Tag>
-              )}
+            <div style={{ color: '#999', fontSize: 12, lineHeight: 1.5 }}>
+              {(currentHighlighted.auction_status || currentHighlighted.status) === 'active' ? '当前最高价' : '起拍价'}
             </div>
           </div>
 
-          {/* 商品介绍 */}
-          <div style={{
-            fontSize: 11, color: 'rgba(255,255,255,0.6)', lineHeight: 1.5,
-            marginBottom: 10, padding: '6px 8px', borderRadius: 6,
-            background: 'rgba(255,255,255,0.06)'
-          }}>
-            {currentHighlighted.product_description || '暂无介绍'}
-          </div>
-
-          {/* 价格信息行 */}
-          <div style={{
-            display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 10px',
-            fontSize: 11, marginBottom: 10
-          }}>
-            <div>
-              <span style={{ color: 'rgba(255,255,255,0.4)' }}>起拍价</span>
-              <span style={{ color: '#fff', fontWeight: 600, marginLeft: 4 }}>
-                ¥{Number(currentHighlighted.starting_price || 0).toFixed(0)}
-              </span>
-            </div>
-            <div>
-              <span style={{ color: 'rgba(255,255,255,0.4)' }}>加价幅度</span>
-              <span style={{ color: '#fff', fontWeight: 600, marginLeft: 4 }}>
-                ¥{Number(currentHighlighted.bid_increment || 0).toFixed(0)}
-              </span>
-            </div>
-            <div>
-              <span style={{ color: 'rgba(255,255,255,0.4)' }}>封顶价</span>
-              <span style={{ color: '#fff', fontWeight: 600, marginLeft: 4 }}>
-                {currentHighlighted.max_price != null && Number(currentHighlighted.max_price) > 0 ? `¥${Number(currentHighlighted.max_price).toFixed(0)}` : '无'}
-              </span>
-            </div>
-            <div>
-              <span style={{ color: 'rgba(255,255,255,0.4)' }}>竞拍时长</span>
-              <span style={{ color: '#fff', fontWeight: 600, marginLeft: 4 }}>
-                {currentHighlighted.duration ? `${Math.floor(Number(currentHighlighted.duration) / 60)} 分钟` : '-'}
-              </span>
-            </div>
-          </div>
-
-          {/* 竞拍中：当前最高价 + 倒计时 */}
-          {currentHighlighted.auction_status === 'active' && (
-            <div style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              padding: '8px 10px', borderRadius: 8, marginBottom: 10,
-              background: 'rgba(255,77,79,0.12)', border: '1px solid rgba(255,77,79,0.25)'
-            }}>
-              <div>
-                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)' }}>当前最高价</div>
-                <Text style={{ color: '#ff6b6b', fontSize: 18, fontWeight: 700 }}>
-                  ¥{Number(currentHighlighted.current_price || currentHighlighted.starting_price || 0).toFixed(0)}
-                </Text>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.4)', marginBottom: 2 }}>剩余时间</div>
-                <Countdown endTime={currentHighlighted.end_time}
-                  textStyle={{ color: '#ff9c6e', fontSize: 13, fontWeight: 700 }} />
-              </div>
-            </div>
-          )}
-
-          {/* 出价按钮 */}
-          <Button type="primary" size="middle" block
-            icon={<DollarOutlined />}
+          {/* 按钮 */}
+          <Button type="primary"
             onClick={() => { handleProductClick(currentHighlighted); setDismissedHighlight(true) }}
             style={{
-              borderRadius: 20, height: 38, fontSize: 14, fontWeight: 600,
-              background: 'linear-gradient(135deg, #667eea, #764ba2)',
-              border: 'none'
+              display: 'block', height: 40, fontSize: 15, fontWeight: 'bold',
+              background: '#FF1E3E', border: 'none',
+              borderRadius: 24, margin: '0 auto 12px', width: '80%'
             }}>
-            {currentHighlighted.auction_status === 'active' ? '立即出价' : '查看详情'}
+            {(currentHighlighted.auction_status || currentHighlighted.status) === 'active' ? '立即出价' : '去看看'}
           </Button>
         </div>
       )}
