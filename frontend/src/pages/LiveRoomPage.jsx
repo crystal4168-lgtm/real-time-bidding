@@ -92,7 +92,6 @@ export default function LiveRoomPage() {
   const [showCart, setShowCart] = useState(false)
   const [showBidPanel, setShowBidPanel] = useState(false)
   const [showResult, setShowResult] = useState(false)
-  const [resultType, setResultType] = useState('won')
   const [resultOrderId, setResultOrderId] = useState(null)
   const [showHighlightPanel, setShowHighlightPanel] = useState(false)
   const [dismissedHighlight, setDismissedHighlight] = useState(false)
@@ -247,12 +246,9 @@ export default function LiveRoomPage() {
       setAuctionStatus('ended')
       // 判断是否当前用户成交
       if (data.winner_id && Number(data.winner_id) === Number(userIdRef.current)) {
-        setResultType('won')
         setResultOrderId(data.order_id)  // 用真实订单ID，不要拼假的
-      } else {
-        setResultType('lost')
+        setShowResult(true)
       }
-      setShowResult(true)
       // 更新商品列表状态
       setProducts(prev => prev.map(p => {
         if (Number(p.auction_id) === Number(data.auction_id)) {
@@ -283,17 +279,15 @@ export default function LiveRoomPage() {
          setDismissedHighlight(true)
        }
 
-      // 成交弹窗（非拍得者显示，拍得者已有全屏支付弹窗）
-      const winnerExists = data.winner || data.winning_bidder || data.current_bid_user
-      if (winnerExists && !(data.winner_id && Number(data.winner_id) === Number(userIdRef.current))) {
-        const rawName = data.winner || data.winning_bidder || data.current_bid_user || ''
+      // 成交弹窗（非拍得者显示，拍得者已有全屏支付弹窗；流拍不显示）
+      if (data.winner && Number(data.final_price) > 0 && !(data.winner_id && Number(data.winner_id) === Number(userIdRef.current))) {
+        const rawName = data.winner || ''
         const maskedName = rawName.length > 0
           ? rawName[0] + '*'.repeat(Math.max(rawName.length - 1, 1))
           : '***'
         setDealToast({
           username: maskedName,
-          amount: data.final_price || data.current_price || data.amount,
-          totalBids: data.total_bids || data.bid_count || 0
+          amount: data.final_price || data.current_price || data.amount
         })
         setTimeout(() => setDealToast(null), 3000)
       }
@@ -557,7 +551,9 @@ export default function LiveRoomPage() {
         max_price: data.max_price != null ? Number(data.max_price) : null,
         duration: Number(data.duration || prev?.duration || 0),
         end_time: parseEndTime(data.end_time) || prev?.end_time || null,
-        status: data.status
+        status: data.status,
+        product_image: data.product_image || prev?.product_image || null,
+        snapshot_product_image: data.snapshot_product_image || prev?.snapshot_product_image || null
       }))
       // 更新竞拍状态
       setAuctionStatus(data.status)
@@ -622,7 +618,6 @@ export default function LiveRoomPage() {
 
     // 竞拍中商品：进入出价弹层（原逻辑）
     // 先设置基本信息，再异步获取详情
-    console.log('[点击商品完整数据]', item)
     setSelectedAuction({
       id: item.auction_id || item.id,
       name: item.product_name || item.name,
@@ -632,7 +627,9 @@ export default function LiveRoomPage() {
       current_price: Number(item.current_price || item.starting_price || 0),
       duration: Number(item.duration || 0),
       end_time: parseEndTime(item.end_time),
-      status: status
+      status: status,
+      product_image: item.product_image || item.image || null,
+      snapshot_product_image: item.snapshot_product_image || null
     })
     setMyBid(null)
     setBidStatus('none')
@@ -781,6 +778,16 @@ export default function LiveRoomPage() {
       >
         <source src="/demo.mp4" type="video/mp4" />
       </video>
+
+      {/* ========== 返回箭头（左上角，商家信息条上方） ========== */}
+      <span onClick={() => navigate('/home')}
+        style={{
+          position: 'absolute', top: 16, left: 12, zIndex: 2,
+          color: '#fff', fontSize: 28, fontWeight: 'bold',
+          cursor: 'pointer', lineHeight: 1, userSelect: 'none',
+          marginBottom: 4
+        }}
+      >‹</span>
 
       {/* ========== 商家信息条（左上角） ========== */}
       <div style={{
@@ -1095,8 +1102,8 @@ export default function LiveRoomPage() {
 
           {/* 商品图片 */}
           <div style={{ width: '100%', height: 160, overflow: 'hidden', background: '#f5f5f5' }}>
-            {currentHighlighted.product_image ? (
-              <img src={currentHighlighted.product_image} alt={currentHighlighted.product_name}
+            {currentHighlighted.product_image || currentHighlighted.snapshot_product_image ? (
+              <img src={currentHighlighted.product_image || currentHighlighted.snapshot_product_image} alt={currentHighlighted.product_name}
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 onError={e => { e.target.style.display = 'none'; e.target.parentNode.style.background = 'linear-gradient(135deg, #667eea, #764ba2)' }} />
             ) : (
@@ -1148,14 +1155,23 @@ export default function LiveRoomPage() {
           }}>
             <div style={{ width: 40, height: 4, background: '#e8e8e8', borderRadius: 2, margin: '0 auto 16px' }} />
             <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 16, paddingBottom: 12, borderBottom: '1px solid #f0f0f0' }}>
-              {/* 临时日志 */}
-              {(() => { console.log('[出价弹窗图片]', selectedAuction); return null })()}
               <div style={{
-                width: 48, height: 48, borderRadius: 10,
-                background: 'linear-gradient(135deg, #667eea, #764ba2)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: '#fff', fontSize: 22, flexShrink: 0
-              }}>🛍</div>
+                width: 48, height: 48, borderRadius: 10, flexShrink: 0,
+                overflow: 'hidden', background: '#f5f5f5'
+              }}>
+                {selectedAuction.product_image || selectedAuction.snapshot_product_image ? (
+                  <img src={selectedAuction.product_image || selectedAuction.snapshot_product_image} alt={selectedAuction.name}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    onError={e => { e.target.style.display = 'none'; e.target.parentNode.style.background = 'linear-gradient(135deg, #667eea, #764ba2)' }} />
+                ) : (
+                  <div style={{
+                    width: '100%', height: '100%',
+                    background: 'linear-gradient(135deg, #667eea, #764ba2)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    color: '#fff', fontSize: 22
+                  }}>🛍</div>
+                )}
+              </div>
               <div style={{ minWidth: 0 }}>
                 <Text strong style={{ fontSize: 15 }}>{selectedAuction.name}</Text>
                 <br />
@@ -1234,52 +1250,31 @@ export default function LiveRoomPage() {
       )}
 
       {/* ============================================== */}
-      {/* z-index 8: 竞拍结束全屏覆盖层 */}
+      {/* z-index 8: 竞拍结束全屏覆盖层（仅拍得者显示） */}
       {/* ============================================== */}
       {showResult && (
         <div style={{
           position: 'absolute', inset: 0, zIndex: 8,
-          background: resultType === 'won'
-            ? 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)'
-            : 'linear-gradient(135deg, #2e1a1a 0%, #3e1616 50%, #4a0e0e 100%)',
+          background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)',
           display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
           animation: 'fadeIn 0.5s ease'
         }}>
-          {resultType === 'won' ? (
-            <>
-              <div style={{
-                width: 80, height: 80, borderRadius: 20,
-                background: 'linear-gradient(135deg, #667eea, #764ba2)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: '#fff', fontSize: 36, marginBottom: 16
-              }}>🛍</div>
-              <Title level={3} style={{ color: '#52c41a', margin: 0 }}>🎉 恭喜拍得！</Title>
-              <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 20, margin: '12px 0' }}>
-                ¥{currentPrice.toFixed(2)}
-              </Text>
-              <Space style={{ marginTop: 20 }}>
-                <Button type="primary" onClick={() => { console.log('[支付跳转] orderId:', resultOrderId); setShowResult(false); navigate(`/pay/${resultOrderId}`) }}
-                  style={{ borderRadius: 20, height: 40, padding: '0 28px' }}>确认支付</Button>
-                <Button onClick={() => { setShowResult(false); resetRoom() }}
-                  style={{ borderRadius: 20, height: 40, padding: '0 28px' }}>返回直播间</Button>
-              </Space>
-            </>
-          ) : (
-            <>
-              <div style={{
-                width: 80, height: 80, borderRadius: 20,
-                background: 'linear-gradient(135deg, #434343, #000)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                color: 'rgba(255,255,255,0.5)', fontSize: 36, marginBottom: 16
-              }}>🛍</div>
-              <Title level={3} style={{ color: '#ff4d4f', margin: 0 }}>竞拍结束</Title>
-              <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 16, margin: '12px 0' }}>
-                最终成交价 ¥{currentPrice.toFixed(2)}
-              </Text>
-              <Button onClick={() => { setShowResult(false); resetRoom() }}
-                style={{ borderRadius: 20, height: 40, padding: '0 28px', marginTop: 8 }}>返回直播间</Button>
-            </>
-          )}
+          <div style={{
+            width: 80, height: 80, borderRadius: 20,
+            background: 'linear-gradient(135deg, #667eea, #764ba2)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            color: '#fff', fontSize: 36, marginBottom: 16
+          }}>🛍</div>
+          <Title level={3} style={{ color: '#52c41a', margin: 0 }}>🎉 恭喜拍得！</Title>
+          <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 20, margin: '12px 0' }}>
+            ¥{currentPrice.toFixed(2)}
+          </Text>
+          <Space style={{ marginTop: 20 }}>
+            <Button type="primary" onClick={() => { console.log('[支付跳转] orderId:', resultOrderId); setShowResult(false); navigate(`/pay/${resultOrderId}`) }}
+              style={{ borderRadius: 20, height: 40, padding: '0 28px' }}>确认支付</Button>
+            <Button onClick={() => { setShowResult(false); resetRoom() }}
+              style={{ borderRadius: 20, height: 40, padding: '0 28px' }}>返回直播间</Button>
+          </Space>
         </div>
       )}
 
@@ -1372,57 +1367,55 @@ export default function LiveRoomPage() {
       `}</style>
 
       {dealToast && (
-        <div style={{
-          position: 'absolute',
-          top: '50%',
-          left: '50%',
-          transform: 'translate(-50%, -50%)',
-          zIndex: 2,
-          background: 'rgba(255, 245, 240, 0.75)',
-          borderRadius: 20,
-          padding: '24px 32px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 8,
-          pointerEvents: 'none',
-          minWidth: 220,
-          boxShadow: '0 4px 24px rgba(180, 80, 40, 0.15)'
-        }}>
-          <span style={{
-            fontSize: 18,
-            fontWeight: 'bold',
-            color: '#8B3A1A',
-            letterSpacing: 1
-          }}>
-            {dealToast.username}
-          </span>
-          <span style={{
-            fontSize: 15,
-            color: '#B05A2A',
-            fontWeight: 500
-          }}>
-            {dealToast.totalBids > 0
-              ? `经过${dealToast.totalBids}轮的激烈竞拍成功拍下`
-              : '成功拍下'}
-          </span>
-          <span style={{
-            fontSize: 36,
-            fontWeight: 'bold',
-            color: '#C0392B',
-            letterSpacing: 2
-          }}>
-            ¥{Number(dealToast.amount).toLocaleString()}
-          </span>
-          <span style={{
-            fontSize: 14,
-            color: '#B05A2A',
-            fontWeight: 500
-          }}>
-            最终成交价
-          </span>
-        </div>
-      )}
+         <div style={{
+           position: 'absolute',
+           top: '50%',
+           left: '50%',
+           transform: 'translate(-50%, -50%)',
+           zIndex: 1000,
+           background: 'linear-gradient(to right, #FAECE3, #FFFFFF, #E6F2FC)',
+           borderRadius: 20,
+           padding: '24px 32px',
+           display: 'flex',
+           flexDirection: 'column',
+           alignItems: 'center',
+           gap: 8,
+           pointerEvents: 'none',
+           minWidth: 220,
+           boxShadow: '0 4px 24px rgba(0,0,0,0.25)'
+         }}>
+           <span style={{
+             fontSize: 18,
+             fontWeight: 'bold',
+             color: '#333333',
+             letterSpacing: 1
+           }}>
+             {dealToast.username}
+           </span>
+           <span style={{
+             fontSize: 15,
+             color: '#B46E44',
+             fontWeight: 500
+           }}>
+             成功拍下！
+           </span>
+           <span style={{
+             fontSize: 36,
+             fontWeight: 'bold',
+             color: '#9A3A00',
+             letterSpacing: 2
+           }}>
+             ¥{Number(dealToast.amount).toLocaleString()}
+           </span>
+           <span style={{
+             fontSize: 14,
+             color: '#B46E44',
+             fontWeight: 500
+           }}>
+             最终成交价
+           </span>
+         </div>
+       )}
     </div>
   )
 }
