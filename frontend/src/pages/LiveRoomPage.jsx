@@ -100,6 +100,8 @@ export default function LiveRoomPage() {
   const [remainingTime, setRemainingTime] = useState(null)  // 倒计时剩余毫秒
   const [cornerRemainingSecs, setCornerRemainingSecs] = useState(null)  // 左上角角标倒计时剩余秒数
   const [isFollowed, setIsFollowed] = useState(false)
+  const [bidToasts, setBidToasts] = useState([])  // 出价提示列表：{ id, username, amount }
+  const [dealToast, setDealToast] = useState(null)  // 成交弹窗：{ username, amount, totalBids }
 
   // ========== 状态文案（直播间只看竞拍结果，不判断支付状态） ==========
   const getAuctionStatusLabel = (item) => {
@@ -221,6 +223,21 @@ export default function LiveRoomPage() {
           end_time: parseEndTime(data.end_time) || prev?.end_time || null
         }))
       }
+
+      // 新增出价提示
+      const toastId = Date.now()
+      const rawName = data.bidder || data.username || ''
+      const maskedName = rawName.length > 0
+        ? rawName[0] + '*'.repeat(Math.max(rawName.length - 1, 1))
+        : '***'
+      setBidToasts(prev => [...prev, {
+        id: toastId,
+        username: maskedName,
+        amount: data.current_price
+      }])
+      setTimeout(() => {
+        setBidToasts(prev => prev.filter(t => t.id !== toastId))
+      }, 3000)
     })
 
     // 监听竞拍结束
@@ -265,6 +282,21 @@ export default function LiveRoomPage() {
        if (highlightedRef.current && Number(highlightedRef.current.auction_id) === Number(data.auction_id)) {
          setDismissedHighlight(true)
        }
+
+      // 成交弹窗（非拍得者显示，拍得者已有全屏支付弹窗）
+      const winnerExists = data.winner || data.winning_bidder || data.current_bid_user
+      if (winnerExists && !(data.winner_id && Number(data.winner_id) === Number(userIdRef.current))) {
+        const rawName = data.winner || data.winning_bidder || data.current_bid_user || ''
+        const maskedName = rawName.length > 0
+          ? rawName[0] + '*'.repeat(Math.max(rawName.length - 1, 1))
+          : '***'
+        setDealToast({
+          username: maskedName,
+          amount: data.final_price || data.current_price || data.amount,
+          totalBids: data.total_bids || data.bid_count || 0
+        })
+        setTimeout(() => setDealToast(null), 3000)
+      }
     })
 
     // 监听讲解商品（同步更新 store + 本地 UI 状态，立刻弹出卡片）
@@ -590,6 +622,7 @@ export default function LiveRoomPage() {
 
     // 竞拍中商品：进入出价弹层（原逻辑）
     // 先设置基本信息，再异步获取详情
+    console.log('[点击商品完整数据]', item)
     setSelectedAuction({
       id: item.auction_id || item.id,
       name: item.product_name || item.name,
@@ -827,17 +860,17 @@ export default function LiveRoomPage() {
             )}
           </div>
           <div style={{ minWidth: 0 }}>
-            <Text style={{ color: '#fff', fontSize: 13, display: 'block', fontWeight: 600 }}>
-              {currentProduct.name || currentProduct.product_name || '商品'}
-            </Text>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
-              <Text style={{ color: '#ff6b6b', fontSize: 14, fontWeight: 700 }}>
-                ¥{Number(currentProduct.current_price || currentProduct.starting_price || 0).toFixed(0)}
-              </Text>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{
+                color: '#fff', fontSize: 13, fontWeight: 600,
+                maxWidth: 80, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
+              }}>
+                {currentProduct.name || currentProduct.product_name || '商品'}
+              </span>
               {(() => {
                 const st = currentProduct.auction_status || currentProduct.status
                 const label = getAuctionStatusLabel(currentProduct)
-                if (st === 'active') return <Tag color="success" style={{ fontSize: 10, lineHeight: '16px', margin: 0 }}>{label}</Tag>
+                if (st === 'active') return <span style={{ background: '#FF1E3E', color: '#fff', fontSize: 10, lineHeight: '16px', padding: '0 6px', borderRadius: 4, display: 'inline-block' }}>{label}</span>
                 if (st === 'pending') return <Tag color="processing" style={{ fontSize: 10, lineHeight: '16px', margin: 0 }}>{label}</Tag>
                 if (st === 'ended') {
                   const totalBids = Number(currentProduct.total_bids || currentProduct.bid_count || 0)
@@ -865,6 +898,9 @@ export default function LiveRoomPage() {
               }
               return null
             })()}
+            <Text style={{ color: '#ff6b6b', fontSize: 14, fontWeight: 700, marginTop: 1, display: 'block' }}>
+              ¥{Number(currentProduct.current_price || currentProduct.starting_price || 0).toFixed(0)}
+            </Text>
           </div>
         </div>
       )}
@@ -872,6 +908,39 @@ export default function LiveRoomPage() {
       {/* ============================================== */}
       {/* z-index 3: 评论弹幕层（左下角） */}
       {/* ============================================== */}
+
+      {/* 出价提示（弹幕正上方） */}
+      {bidToasts.length > 0 && (
+        <div style={{
+          position: 'absolute',
+          left: 12,
+          bottom: 'calc(80px + 40vh + 8px)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 6,
+          zIndex: 1,
+          pointerEvents: 'none'
+        }}>
+          {bidToasts.map(toast => (
+            <div key={toast.id} style={{
+              background: 'rgba(0, 0, 0, 0.5)',
+              borderRadius: 12,
+              padding: '6px 14px',
+              display: 'inline-flex',
+              flexDirection: 'column',
+              alignSelf: 'flex-start'
+            }}>
+              <span style={{ color: '#fff', fontSize: 13, fontWeight: 'bold' }}>
+                {toast.username}
+              </span>
+              <span style={{ color: '#FF1E3E', fontSize: 13, fontWeight: 'bold' }}>
+                出价 ¥{Number(toast.amount).toLocaleString()}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div style={{
         position: 'absolute', left: 12, bottom: 80, zIndex: 3,
         width: 200, maxHeight: '40vh', overflow: 'hidden',
@@ -1079,6 +1148,8 @@ export default function LiveRoomPage() {
           }}>
             <div style={{ width: 40, height: 4, background: '#e8e8e8', borderRadius: 2, margin: '0 auto 16px' }} />
             <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 16, paddingBottom: 12, borderBottom: '1px solid #f0f0f0' }}>
+              {/* 临时日志 */}
+              {(() => { console.log('[出价弹窗图片]', selectedAuction); return null })()}
               <div style={{
                 width: 48, height: 48, borderRadius: 10,
                 background: 'linear-gradient(135deg, #667eea, #764ba2)',
@@ -1299,6 +1370,59 @@ export default function LiveRoomPage() {
           50%      { transform: scale(1.04); }
         }
       `}</style>
+
+      {dealToast && (
+        <div style={{
+          position: 'absolute',
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -50%)',
+          zIndex: 2,
+          background: 'rgba(255, 245, 240, 0.75)',
+          borderRadius: 20,
+          padding: '24px 32px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 8,
+          pointerEvents: 'none',
+          minWidth: 220,
+          boxShadow: '0 4px 24px rgba(180, 80, 40, 0.15)'
+        }}>
+          <span style={{
+            fontSize: 18,
+            fontWeight: 'bold',
+            color: '#8B3A1A',
+            letterSpacing: 1
+          }}>
+            {dealToast.username}
+          </span>
+          <span style={{
+            fontSize: 15,
+            color: '#B05A2A',
+            fontWeight: 500
+          }}>
+            {dealToast.totalBids > 0
+              ? `经过${dealToast.totalBids}轮的激烈竞拍成功拍下`
+              : '成功拍下'}
+          </span>
+          <span style={{
+            fontSize: 36,
+            fontWeight: 'bold',
+            color: '#C0392B',
+            letterSpacing: 2
+          }}>
+            ¥{Number(dealToast.amount).toLocaleString()}
+          </span>
+          <span style={{
+            fontSize: 14,
+            color: '#B05A2A',
+            fontWeight: 500
+          }}>
+            最终成交价
+          </span>
+        </div>
+      )}
     </div>
   )
 }
