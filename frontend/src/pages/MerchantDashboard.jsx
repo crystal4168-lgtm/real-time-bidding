@@ -5,6 +5,7 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, LoadingOutlined } from '@an
 import api from '../api'
 import useStore from '../store'
 import socket from '../socket'
+import { formatDuration } from '../utils/formatDuration'
 
 const { Text } = Typography
 const { TextArea } = Input
@@ -763,6 +764,10 @@ export default function MerchantDashboard() {
                 }}
                 onFinish={() => {}}
               />
+            ) : aStatus === 'pending' ? (
+              <Text strong style={{ fontSize: 13, color: '#667eea' }}>
+                共 {formatDuration(p.duration)}
+              </Text>
             ) : (
               <Text strong style={{ fontSize: 13, color: '#bfbfbf' }}>--:--</Text>
             )}
