@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Typography, Tag, Modal, Form, Input, message, Space, Select, Divider, Tooltip, Drawer, Statistic, Pagination } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons'
+import { Button, Typography, Tag, Modal, Form, Input, message, Space, Select, Divider, Tooltip, Drawer, Statistic, Pagination, Upload } from 'antd'
+import { PlusOutlined, EditOutlined, DeleteOutlined, LoadingOutlined } from '@ant-design/icons'
 import api from '../api'
 import useStore from '../store'
 import socket from '../socket'
@@ -18,6 +18,52 @@ const STATUS_CONFIG = {
   ended_paid:    { label: '已成交', color: 'success' },
   ended_none: { label: '未成交',   color: 'error' },
   cancelled:  { label: '已取消',   color: 'warning' },
+}
+
+// ========== 图片上传组件 ==========
+function ImageUpload({ value, onChange }) {
+  const [uploading, setUploading] = useState(false)
+
+  const customRequest = async ({ file, onSuccess, onError }) => {
+    setUploading(true)
+    try {
+      const formData = new FormData()
+      formData.append('image', file)
+      const res = await api.post('/upload/image', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      })
+      onChange(res.url)
+      onSuccess(res)
+    } catch (err) {
+      const msg = err?.message || '上传失败'
+      message.error(msg)
+      onError(err)
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const uploadButton = (
+    <div>
+      {uploading ? <LoadingOutlined /> : <PlusOutlined />}
+      <div style={{ marginTop: 8 }}>{uploading ? '上传中...' : '上传图片'}</div>
+    </div>
+  )
+
+  return (
+    <Upload
+      listType="picture-card"
+      showUploadList={false}
+      customRequest={customRequest}
+      accept="image/jpeg,image/png,image/webp"
+    >
+      {value ? (
+        <img src={value} alt="商品图片" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+      ) : (
+        uploadButton
+      )}
+    </Upload>
+  )
 }
 
 export default function MerchantDashboard() {
@@ -1144,8 +1190,8 @@ export default function MerchantDashboard() {
             rules={[{ required: true, message: '请输入商品名称' }]}>
             <Input placeholder="商品名称" style={{ height: 44, borderRadius: 8 }} />
           </Form.Item>
-          <Form.Item name="image" label="图片 URL">
-            <Input placeholder="https://..." style={{ height: 44, borderRadius: 8 }} />
+          <Form.Item name="image" label="商品图片">
+            <ImageUpload />
           </Form.Item>
           <Form.Item name="description" label="描述">
             <TextArea rows={4} placeholder="商品描述" style={{ borderRadius: 8, height: 100 }} />
@@ -1178,8 +1224,8 @@ export default function MerchantDashboard() {
             rules={[{ required: true, message: '请输入商品名称' }]}>
             <Input placeholder="商品名称" style={{ height: 44, borderRadius: 8 }} />
           </Form.Item>
-          <Form.Item name="image" label="图片 URL">
-            <Input placeholder="https://..." style={{ height: 44, borderRadius: 8 }} />
+          <Form.Item name="image" label="商品图片">
+            <ImageUpload />
           </Form.Item>
           <Form.Item name="description" label="描述">
             <TextArea rows={4} placeholder="商品描述" style={{ borderRadius: 8, height: 100 }} />

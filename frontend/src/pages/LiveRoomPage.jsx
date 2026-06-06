@@ -98,6 +98,7 @@ export default function LiveRoomPage() {
   const [dismissedHighlight, setDismissedHighlight] = useState(false)
   const [pendingDetailItem, setPendingDetailItem] = useState(null)
   const [remainingTime, setRemainingTime] = useState(null)  // 倒计时剩余毫秒
+  const [cornerRemainingSecs, setCornerRemainingSecs] = useState(null)  // 左上角角标倒计时剩余秒数
 
   // ========== 状态文案（直播间只看竞拍结果，不判断支付状态） ==========
   const getAuctionStatusLabel = (item) => {
@@ -110,6 +111,13 @@ export default function LiveRoomPage() {
       return total > 0 ? '已成交' : '未成交'
     }
     return '未知状态'
+  }
+
+  // 角标时间格式：秒 → MM:SS
+  const formatCornerDuration = (seconds) => {
+    const m = Math.floor(seconds / 60).toString().padStart(2, '0')
+    const s = (seconds % 60).toString().padStart(2, '0')
+    return `${m}:${s}`
   }
 
   // ========== 加载商家数据 ==========
@@ -659,6 +667,40 @@ export default function LiveRoomPage() {
   })
 
   const currentProduct = currentHighlighted || products[0]
+
+  // ========== 左上角角标倒计时（active 状态每秒更新） ==========
+  useEffect(() => {
+    const product = currentProduct || currentHighlighted
+    if (!product) {
+      setCornerRemainingSecs(null)
+      return
+    }
+    const st = product.auction_status || product.status
+    if (st !== 'active') {
+      setCornerRemainingSecs(null)
+      return
+    }
+
+    // 优先用 end_time，回退用 start_time + duration 推算
+    const endTime = product.end_time
+      ? Number(product.end_time)
+      : product.start_time
+        ? new Date(product.start_time).getTime() + Number(product.duration) * 1000
+        : null
+    if (endTime == null) {
+      setCornerRemainingSecs(null)
+      return
+    }
+
+    const update = () => {
+      const remaining = Math.max(0, Math.floor((endTime - Date.now()) / 1000))
+      setCornerRemainingSecs(remaining)
+    }
+    update()
+    const timer = setInterval(update, 1000)
+    return () => clearInterval(timer)
+  }, [currentProduct, currentHighlighted])
+
   const toggleCart = () => setShowCart(v => !v)
   const toggleLike = () => setIsLiked(v => !v)
 
@@ -693,29 +735,18 @@ export default function LiveRoomPage() {
       {/* ============================================== */}
       {/* z-index 1: 视频层 */}
       {/* ============================================== */}
-      <div style={{
-        position: 'absolute', inset: 0, zIndex: 1,
-        background: 'linear-gradient(180deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center'
-      }}>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{
-            width: 80, height: 80, borderRadius: '50%',
-            background: 'rgba(255,255,255,0.08)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            margin: '0 auto 12px'
-          }}>
-            <PlayCircleOutlined style={{ fontSize: 40, color: 'rgba(255,255,255,0.25)' }} />
-          </div>
-          <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15, display: 'block', fontWeight: 600 }}>
-            {merchantName}
-          </Text>
-          <Tag color="error" style={{ marginTop: 8, fontSize: 11 }}>🔴 直播中</Tag>
-          <Text style={{ color: 'rgba(255,255,255,0.3)', display: 'block', marginTop: 8, fontSize: 12 }}>
-            直播间视频画面（预留视频接入）
-          </Text>
-        </div>
-      </div>
+      <video
+        autoPlay
+        loop
+        muted
+        playsInline
+        style={{
+          position: 'absolute', inset: 0, zIndex: 1,
+          width: '100%', height: '100%', objectFit: 'cover'
+        }}
+      >
+        <source src="/demo.mp4" type="video/mp4" />
+      </video>
 
       {/* ========== 连接状态指示器（右上角） ========== */}
       <div style={{
@@ -789,6 +820,24 @@ export default function LiveRoomPage() {
                 return <Tag color="default" style={{ fontSize: 10, lineHeight: '16px', margin: 0 }}>{label}</Tag>
               })()}
             </div>
+            {(() => {
+              const st = currentProduct.auction_status || currentProduct.status
+              if (st === 'pending') {
+                const dur = Number(currentProduct.duration || 0)
+                if (dur > 0) {
+                  return <div style={{ color: 'rgba(255,255,255,0.8)', fontSize: 13, marginTop: 2 }}>共 {formatCornerDuration(dur)}</div>
+                }
+                return null
+              }
+              if (st === 'active') {
+                const secs = cornerRemainingSecs
+                if (secs !== null) {
+                  return <div style={{ color: '#ff4d4f', fontSize: 13, marginTop: 2 }}>剩余 {formatCornerDuration(secs)}</div>
+                }
+                return null
+              }
+              return null
+            })()}
           </div>
         </div>
       )}

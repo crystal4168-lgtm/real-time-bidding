@@ -1,5 +1,6 @@
 const express = require('express')
 const http = require('http')
+const path = require('path')
 const { Server } = require('socket.io')
 const cors = require('cors')
 const redis = require('redis')
@@ -11,6 +12,7 @@ const productRoutes = require('./routes/products')
 const auctionRoutes = require('./routes/auctions')
 const merchantRoutes = require('./routes/merchants')
 const orderRoutes = require('./routes/orders')
+const uploadRoutes = require('./routes/upload')
 const { startAuctionChecker } = require('./jobs/auctionChecker')
 const { recoverRedisData } = require('./jobs/redisRecovery')
 const pool = require('./db')
@@ -30,6 +32,7 @@ const io = new Server(server, {
 // 中间件
 app.use(cors())
 app.use(express.json())
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')))
 
 // 连接 Redis
 const redisClient = redis.createClient({
@@ -124,6 +127,7 @@ app.use('/api/merchants', merchantRoutes)
 
 // 订单相关（支付、取消、列表）
 app.use('/api/orders', orderRoutes)
+app.use('/api/upload', uploadRoutes)
 
 // ========== 测试接口 ==========
 app.get('/', (req, res) => {
