@@ -214,12 +214,12 @@ export default function LiveRoomPage() {
         }
         return prev
       })
-      // 如果出价弹窗打开的是这个商品，同步 end_time（处理自动延时）
-      if (selectedAuctionRef.current && Number(selectedAuctionRef.current.id) === Number(data.auction_id) && data.end_time) {
+      // 如果出价弹窗打开的是这个商品，同步更新价格
+      if (selectedAuctionRef.current && Number(selectedAuctionRef.current.id) === Number(data.auction_id)) {
         setSelectedAuction(prev => ({
           ...prev,
           current_price: data.current_price,
-          end_time: parseEndTime(data.end_time) || prev?.end_time || null
+          ...(data.end_time && { end_time: parseEndTime(data.end_time) || prev?.end_time || null })
         }))
       }
 

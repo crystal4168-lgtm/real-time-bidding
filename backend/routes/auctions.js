@@ -191,11 +191,6 @@ router.post('/:id/start', authenticate, authorize('merchant'), async (req, res) 
           end_time: endTime,
           session_id: auction.session_id
         })
-        // 广播给大厅——商家在播商品数量变了
-        io.emit('merchant_updated', {
-          merchant_id: merchantId,
-          live_count: 1
-        })
         // 广播绝对商品数给竞拍大厅
         await broadcastMerchantProductCount(io, pool, merchantId)
       }

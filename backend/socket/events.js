@@ -30,8 +30,13 @@ const broadcastMerchantProductCount = async (io, pool, merchantId) => {
       `SELECT COUNT(*) AS cnt FROM auctions a
        JOIN products p ON a.product_id = p.id
        WHERE p.merchant_id = ?
-       AND a.status IN ('active', 'pending')`,
-      [merchantId]
+       AND a.status IN ('active', 'pending')
+       AND (a.session_id IS NULL OR a.session_id = (
+         SELECT id FROM live_sessions
+         WHERE merchant_id = ? AND status = 'live'
+         ORDER BY started_at DESC LIMIT 1
+       ))`,
+      [merchantId, merchantId]
     )
     const count = Number(rows[0]?.cnt || 0)
     io.emit('merchant_product_count_update', {
