@@ -218,7 +218,8 @@ router.post('/:id/start', authenticate, authorize('merchant'), async (req, res) 
         // 获取完整信息用于广播
         const [highlightInfo] = await pool.query(
           `SELECT a.id AS auction_id, a.starting_price, a.bid_increment,
-                  p.name AS product_name, p.description, p.merchant_id
+                  p.name AS product_name, p.description, p.merchant_id,
+                  p.image AS product_image
            FROM auctions a JOIN products p ON a.product_id = p.id
            WHERE a.id = ?`,
           [auctionId]
@@ -229,7 +230,8 @@ router.post('/:id/start', authenticate, authorize('merchant'), async (req, res) 
             ...highlightInfo[0],
             id: highlightInfo[0].auction_id,
             current_price: Number(highlightInfo[0].starting_price),
-            auction_status: 'active'
+            auction_status: 'active',
+            product_image: highlightInfo[0].product_image || null
           })
         }
       } catch (highlightErr) {

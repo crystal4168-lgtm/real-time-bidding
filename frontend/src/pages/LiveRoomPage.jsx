@@ -317,14 +317,14 @@ export default function LiveRoomPage() {
       if (startedProduct) {
         const highlightData = {
           auction_id: data.auction_id,
-          product_name: startedProduct.product_name || startedProduct.name,
-          product_image: startedProduct.product_image || startedProduct.image || null,
+          product_name: data.product_name || startedProduct.product_name || startedProduct.name,
+          product_image: data.product_image || startedProduct.product_image || startedProduct.image || null,
           product_description: startedProduct.product_description || startedProduct.description || null,
-          starting_price: startedProduct.starting_price,
-          current_price: startedProduct.current_price || startedProduct.starting_price,
-          bid_increment: startedProduct.bid_increment,
-          max_price: startedProduct.max_price || null,
-          duration: startedProduct.duration,
+          starting_price: Number(data.starting_price ?? startedProduct.starting_price ?? 0),
+          current_price: Number(data.current_price ?? data.starting_price ?? startedProduct.current_price ?? startedProduct.starting_price ?? 0),
+          bid_increment: Number(data.bid_increment ?? startedProduct.bid_increment ?? 0),
+          max_price: data.max_price != null ? Number(data.max_price) : (startedProduct.max_price != null ? Number(startedProduct.max_price) : null),
+          duration: Number(data.duration ?? startedProduct.duration ?? 0),
           end_time: data.end_time,
           auction_status: 'active'
         }
