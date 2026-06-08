@@ -18,3 +18,9 @@ yarn-debug.log*
 # 构建产物
 /build
 /dist
+
+# 用户上传文件
+backend/uploads/
+
+# 杂项
+token.txt
