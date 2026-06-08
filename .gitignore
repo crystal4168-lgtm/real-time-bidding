@@ -24,3 +24,7 @@ backend/uploads/
 
 # 杂项
 token.txt
+
+#这两个文件太大被 GitHub 拒绝了
+frontend/public/demo.mp4
+app/node.exe
